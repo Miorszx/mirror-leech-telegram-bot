@@ -549,6 +549,49 @@ def mediafile(url):
         raise DirectDownloadLinkException(f"ERROR: {str(e)}") from e
 
 
+def _mf_quickkey(url):
+    """quickkey from a direct URL: second-to-last path segment."""
+    try:
+        return url.rstrip("/").split("/")[-2]
+    except IndexError:
+        return ""
+
+
+def _mf_get_html(url, timeout=30):
+    """Fetch a MediaFire page with urllib.
+
+    requests/cloudscraper get 403 from Cloudflare's TLS fingerprint check on
+    this host while urllib gets 200 — same IP, same container. Verified
+    2026-11-04: requests 403 / urllib 200, three header variants each.
+    MediaFire sets __cf_bm + ukey on the homepage, so warm it first.
+    """
+    from http.cookiejar import CookieJar
+    from urllib.request import build_opener, HTTPCookieProcessor, Request
+
+    ua = (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36"
+    )
+    hdrs = {
+        "User-Agent": ua,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Accept-Encoding": "identity",
+        "Upgrade-Insecure-Requests": "1",
+        "Sec-Fetch-Dest": "document",
+        "Sec-Fetch-Mode": "navigate",
+        "Sec-Fetch-Site": "none",
+        "Sec-Fetch-User": "?1",
+    }
+    jar = CookieJar()
+    opener = build_opener(HTTPCookieProcessor(jar))
+    opener.open(Request("https://www.mediafire.com/", headers=hdrs), timeout=timeout)
+    resp = opener.open(Request(url, headers=hdrs), timeout=timeout)
+    if resp.status != 200:
+        raise DirectDownloadLinkException(f"ERROR: MediaFire page {resp.status}")
+    return resp.read().decode("utf-8", "ignore"), jar
+
+
 def mediafire(url, session=None):
     if "/folder/" in url:
         return mediafireFolder(url)
@@ -557,10 +600,14 @@ def mediafire(url, session=None):
         url = url.split("::")[-2]
     else:
         _password = ""
-    if final_link := findall(
-        r"https?:\/\/download\d+\.mediafire\.com\/\S+\/\S+\/\S+", url
+    # FIX 1: direct URL is signed on IP+clock and dies in ~20 min. Never trust one.
+    # Re-scrape by quickkey unless the caller explicitly wants to skip (session reused).
+    if session is None and (
+        stale := findall(r"https?:\/\/download\d+\.mediafire\.com\/\S+\/\S+\/\S+", url)
     ):
-        return final_link[0]
+        qk = _mf_quickkey(stale[0])
+        if qk:
+            url = f"https://www.mediafire.com/file/{qk}/x/file"
 
     def _repair_download(url, session):
         try:
@@ -571,14 +618,32 @@ def mediafire(url, session=None):
             raise DirectDownloadLinkException(f"ERROR: {e.__class__.__name__}") from e
 
     if session is None:
-        session = create_scraper()
-        parsed_url = urlparse(url)
-        url = f"{parsed_url.scheme}://{parsed_url.netloc}{parsed_url.path}"
-    try:
-        html = HTML(session.get(url).text)
-    except Exception as e:
-        session.close()
-        raise DirectDownloadLinkException(f"ERROR: {e.__class__.__name__}") from e
+        # FIX 2: urllib, not requests — Cloudflare 403s the requests TLS fingerprint.
+        try:
+            html_text, _jar = _mf_get_html(url)
+        except DirectDownloadLinkException:
+            raise
+        except Exception as e:
+            raise DirectDownloadLinkException(f"ERROR: {e.__class__.__name__}") from e
+        html = HTML(html_text)
+        if error := html.xpath('//p[@class="notranslate"]/text()'):
+            raise DirectDownloadLinkException(f"ERROR: {error[0]}")
+        if not (final_link := html.xpath('//a[@aria-label="Download file"]/@href')):
+            if repair_link := html.xpath("//a[@class='retry']/@href"):
+                raise DirectDownloadLinkException(
+                    "ERROR: MediaFire token expired — re-send the /file/ link"
+                )
+            raise DirectDownloadLinkException(
+                "ERROR: No links found in this page Try Again"
+            )
+        return final_link[0]
+
+    else:
+        try:
+            html = HTML(session.get(url).text)
+        except Exception as e:
+            session.close()
+            raise DirectDownloadLinkException(f"ERROR: {e.__class__.__name__}") from e
     if error := html.xpath('//p[@class="notranslate"]/text()'):
         session.close()
         raise DirectDownloadLinkException(f"ERROR: {error[0]}")
