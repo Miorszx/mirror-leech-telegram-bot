@@ -135,12 +135,12 @@ async def _jd_panel_text(name):
         from re import findall as _findall
 
         logs = _glob("/JDownloader/logs/*/Log.L.log.0")
-        if logs:
-            newest = max(logs, key=_os.path.getmtime)
-            with open(newest, errors="ignore") as fh:
+        for path_ in sorted(logs, key=_os.path.getmtime, reverse=True):
+            with open(path_, errors="ignore") as fh:
                 pins = _findall(r"alldebrid\.com/pin/\?pin=(\w+)", fh.read())
             if pins:
                 last_pin = f"<code>https://alldebrid.com/pin/?pin={pins[-1]}</code>"
+                break
     except Exception:
         last_pin = "?"
 
