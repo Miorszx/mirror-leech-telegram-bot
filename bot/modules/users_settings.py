@@ -17,6 +17,7 @@ from .. import (
     included_extensions,
 )
 from ..core.config_manager import Config
+from ..core.jdownloader_booter import jdownloader
 from ..core.telegram_manager import TgClient
 from ..helper.ext_utils.db_handler import database
 from ..helper.ext_utils.media_utils import create_thumb
@@ -47,6 +48,120 @@ leech_options = [
 rclone_options = ["RCLONE_CONFIG", "RCLONE_PATH", "RCLONE_FLAGS"]
 gdrive_options = ["TOKEN_PICKLE", "GDRIVE_ID", "INDEX_URL"]
 uploaders_options = ["BUZZHEAVIER_ACCOUNT_ID", "BUZZHEAVIER_FOLDER_ID"]
+
+
+def using_owner_config(user_dict):
+    """True when this user is operating on the OWNER's token/config.
+
+    USER_TOKENS is False by default and the UI renders that state as
+    "Use OWNER token/config". The JDownloader instance is a process-wide
+    singleton bound to Config.JD_EMAIL, so a JD panel is only meaningful
+    to someone already running on the owner's credentials.
+    """
+    return not user_dict.get("USER_TOKENS", False)
+
+
+async def _jd_panel_text(name):
+    """Read-only JDownloader status panel.
+
+    Every value here comes from the live JD instance over 127.0.0.1:3128.
+    Nothing is written back: no account mutation, no boot, no config save.
+    Errors are swallowed into the text so a dead JD renders as a status,
+    not a traceback in the chat.
+    """
+    api_alive = False
+    try:
+        probe = await jdownloader.request_api("/downloadsV2/queryLinks", [{}])
+        api_alive = probe is not None
+    except Exception:
+        api_alive = False
+
+    if jdownloader.is_connected:
+        state = "Bersambung"
+        err = "-"
+    elif api_alive:
+        state = "API hidup"
+        err = escape(jdownloader.error or "-")
+    else:
+        state = "Mati"
+        err = escape(jdownloader.error or "-")
+
+    folder = "-"
+    grabbing = "-"
+    downloading = "-"
+    accounts = "-"
+    last_pin = "tiada"
+
+    try:
+        info = await jdownloader.request_api("/linkgrabberv2/queryLinks", [{}])
+        grabbing = str(len((info or {}).get("data") or []))
+    except Exception:
+        grabbing = "?"
+
+    try:
+        info = await jdownloader.request_api("/downloadsV2/queryLinks", [{}])
+        downloading = str(len((info or {}).get("data") or []))
+    except Exception:
+        downloading = "?"
+
+    try:
+        folder = escape(
+            await jdownloader.device.config.get(
+                "org.jdownloader.settings.GeneralSettings",
+                None,
+                "DefaultDownloadFolder",
+            )
+        )
+    except Exception:
+        folder = "?"
+
+    try:
+        info = await jdownloader.request_api("/accountsV2/listAccounts", [{}])
+        rows = (info or {}).get("data") or []
+        if rows:
+            accounts = "\n".join(
+                f"  {escape(str(r.get('hostname', '?')))}"
+                f" | {'login' if r.get('infoMap') else 'belum login'}"
+                for r in rows
+            )
+        else:
+            accounts = "  kosong"
+    except Exception:
+        accounts = "  ?"
+
+    try:
+        from glob import glob as _glob
+        import os as _os
+        from re import findall as _findall
+
+        logs = _glob("/JDownloader/logs/*/Log.L.log.0")
+        if logs:
+            newest = max(logs, key=_os.path.getmtime)
+            with open(newest, errors="ignore") as fh:
+                pins = _findall(r"alldebrid\.com/pin/\?pin=(\w+)", fh.read())
+            if pins:
+                last_pin = f"<code>https://alldebrid.com/pin/?pin={pins[-1]}</code>"
+    except Exception:
+        last_pin = "?"
+
+    return f"""<u>JDownloader Status for {name}</u>
+
+Sambungan: <b>{state}</b>
+Ralat: <code>{err}</code>
+Folder: <code>{folder}</code>
+
+Linkgrabber: <b>{grabbing}</b> item
+Downloads: <b>{downloading}</b> item
+
+Akaun JD:
+{accounts}
+
+PIN AllDebrid terakhir:
+{last_pin}
+
+<i>Panel baca sahaja. Tiada apa ditulis ke JD.</i>"""
+
+
 
 
 async def get_user_settings(from_user, stype="main"):
@@ -290,11 +405,18 @@ Stop Duplicate is <b>{sd_msg}</b>"""
         text = f"""<u>Uploaders Settings for {name}</u>
 Buzzheavier Account ID: {bh_acc}
 Buzzheavier Folder ID: {bh_fol}"""
+    elif stype == "jdownloader":
+        buttons.data_button("Refresh", f"userset {user_id} jdpanel")
+        buttons.data_button("Back", f"userset {user_id} back")
+        buttons.data_button("Close", f"userset {user_id} close")
+        text = await _jd_panel_text(name)
     else:
         buttons.data_button("Leech", f"userset {user_id} leech")
         buttons.data_button("Rclone", f"userset {user_id} rclone")
         buttons.data_button("Gdrive API", f"userset {user_id} gdrive")
         buttons.data_button("Uploaders", f"userset {user_id} uploaders")
+        if using_owner_config(user_dict):
+            buttons.data_button("JDownloader", f"userset {user_id} jdpanel")
 
         upload_paths = user_dict.get("UPLOAD_PATHS", {})
         if not upload_paths and "UPLOAD_PATHS" not in user_dict and Config.UPLOAD_PATHS:
@@ -799,6 +921,14 @@ async def edit_user_settings(client, query):
     elif data[2] == "back":
         await query.answer()
         await update_user_settings(query)
+    elif data[2] == "jdpanel":
+        await query.answer()
+        if using_owner_config(user_data.get(user_id, {})):
+            await update_user_settings(query, "jdownloader")
+        else:
+            await query.answer(
+                "Panel JDownloader hanya untuk config OWNER.", show_alert=True
+            )
     else:
         await query.answer()
         await delete_message(message.reply_to_message)
