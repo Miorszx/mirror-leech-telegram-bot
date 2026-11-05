@@ -50,15 +50,20 @@ gdrive_options = ["TOKEN_PICKLE", "GDRIVE_ID", "INDEX_URL"]
 uploaders_options = ["BUZZHEAVIER_ACCOUNT_ID", "BUZZHEAVIER_FOLDER_ID"]
 
 
-def using_owner_config(user_dict):
-    """True when this user is operating on the OWNER's token/config.
+def using_owner_config(user_id):
+    """True only for the bot owner.
 
-    USER_TOKENS is False by default and the UI renders that state as
-    "Use OWNER token/config". The JDownloader instance is a process-wide
-    singleton bound to Config.JD_EMAIL, so a JD panel is only meaningful
-    to someone already running on the owner's credentials.
+    /usettings is open to every authorized user (filters.authorized_user in
+    telegram_helper/filters.py accepts OWNER, SUDO, AUTH and auth-chats), so
+    USER_TOKENS is not a gate: it defaults to False, which would have shown
+    this button to every authorized stranger. The JD instance is a
+    process-wide singleton bound to Config.JD_EMAIL, so the panel is owner
+    surface, not user surface. Gate on identity.
+
+    To widen this to sudo admins as well, add:
+        return user_id in sudo_users   # from .. import sudo_users
     """
-    return not user_dict.get("USER_TOKENS", False)
+    return user_id == Config.OWNER_ID
 
 
 async def _jd_panel_text(name):
@@ -415,7 +420,7 @@ Buzzheavier Folder ID: {bh_fol}"""
         buttons.data_button("Rclone", f"userset {user_id} rclone")
         buttons.data_button("Gdrive API", f"userset {user_id} gdrive")
         buttons.data_button("Uploaders", f"userset {user_id} uploaders")
-        if using_owner_config(user_dict):
+        if using_owner_config(user_id):
             buttons.data_button("JDownloader", f"userset {user_id} jdpanel")
 
         upload_paths = user_dict.get("UPLOAD_PATHS", {})
@@ -922,12 +927,12 @@ async def edit_user_settings(client, query):
         await query.answer()
         await update_user_settings(query)
     elif data[2] == "jdpanel":
-        await query.answer()
-        if using_owner_config(user_data.get(user_id, {})):
+        if using_owner_config(user_id):
+            await query.answer()
             await update_user_settings(query, "jdownloader")
         else:
             await query.answer(
-                "Panel JDownloader hanya untuk config OWNER.", show_alert=True
+                "Panel JDownloader hanya untuk owner.", show_alert=True
             )
     else:
         await query.answer()
