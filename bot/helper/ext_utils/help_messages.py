@@ -514,6 +514,9 @@ NOTE: Try each command without any argument to see more detalis.
 /{BotCommands.UsersCommand}: show users settings (Only Owner & Sudo).
 /{BotCommands.AddSudoCommand}: Add sudo user (Only Owner).
 /{BotCommands.RmSudoCommand}: Remove sudo users (Only Owner).
+/{BotCommands.GrantJdCommand}: Give a user access to the JDownloader panel in /usettings (Only Owner).
+/{BotCommands.RevokeJdCommand}: Remove a user's JDownloader panel access (Only Owner).
+/{BotCommands.JdAccessCommand}: List who has JDownloader panel access (Only Owner & Sudo).
 /{BotCommands.RestartCommand}: Restart and update the bot (Only Owner & Sudo).
 /{BotCommands.LogCommand}: Get a log file of the bot. Handy for getting crash reports (Only Owner & Sudo).
 /{BotCommands.ShellCommand}: Run shell commands (Only Owner).
