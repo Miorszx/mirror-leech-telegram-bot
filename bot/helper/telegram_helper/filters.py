@@ -66,7 +66,7 @@ class CustomFilters:
         A user granted JD_ACCESS but not AUTH would otherwise hold a permission
         they cannot exercise. This opens exactly that one menu - not the bot.
         """
-        if await self.authorized_user(_, update):
+        if await CustomFilters().authorized_user(_, update):
             return True
         user = update.from_user or update.sender_chat
         uid = user.id

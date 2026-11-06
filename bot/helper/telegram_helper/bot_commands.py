@@ -43,7 +43,7 @@ class BotCommands:
     ExecCommand = f"exec{i}"
     ClearLocalsCommand = f"clearlocals{i}"
     BotSetCommand = [f"bsetting{i}", f"bs{i}"]
-    UserSetCommand = [f"usetting{i}", f"usettings{i}", f"us{i}"]
+    UserSetCommand = [f"usetting{i}", f"usettings{i}", f"usesetting{i}", f"us{i}"]
     SelectCommand = f"sel{i}"
     RssCommand = f"rss{i}"
     NzbSearchCommand = f"nzbsearch{i}"
