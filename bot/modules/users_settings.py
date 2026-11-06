@@ -15,6 +15,7 @@ from .. import (
     auth_chats,
     sudo_users,
     included_extensions,
+    LOGGER,
 )
 from ..core.config_manager import Config
 from ..core.jdownloader_booter import jdownloader
@@ -560,8 +561,15 @@ async def update_user_settings(query, stype="main"):
 @new_task
 async def send_user_settings(_, message):
     from_user = message.from_user
+    LOGGER.info(
+        "usetting: reached handler for uid=%s chat=%s type=%s",
+        from_user.id,
+        message.chat.id,
+        message.chat.type,
+    )
     handler_dict[from_user.id] = False
     msg, button = await get_user_settings(from_user)
+    LOGGER.info("usetting: rendering %d chars, %s", len(msg), "buttons" if button else "no buttons")
     await send_message(message, msg, button)
 
 
