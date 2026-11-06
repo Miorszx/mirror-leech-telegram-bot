@@ -316,7 +316,7 @@ def add_handlers():
         MessageHandler(
             send_user_settings,
             filters=command(BotCommands.UserSetCommand, case_sensitive=True)
-            & CustomFilters.authorized,
+            & CustomFilters.jd_panel_user,
         )
     )
     TgClient.bot.add_handler(
