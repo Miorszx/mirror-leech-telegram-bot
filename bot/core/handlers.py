@@ -38,27 +38,6 @@ def add_handlers():
     )
     TgClient.bot.add_handler(
         MessageHandler(
-            grant_jd,
-            filters=command(BotCommands.GrantJdCommand, case_sensitive=True)
-            & CustomFilters.owner,
-        )
-    )
-    TgClient.bot.add_handler(
-        MessageHandler(
-            revoke_jd,
-            filters=command(BotCommands.RevokeJdCommand, case_sensitive=True)
-            & CustomFilters.owner,
-        )
-    )
-    TgClient.bot.add_handler(
-        MessageHandler(
-            list_jd,
-            filters=command(BotCommands.JdAccessCommand, case_sensitive=True)
-            & CustomFilters.sudo,
-        )
-    )
-    TgClient.bot.add_handler(
-        MessageHandler(
             send_bot_settings,
             filters=command(BotCommands.BotSetCommand, case_sensitive=True)
             & CustomFilters.sudo,
@@ -316,7 +295,7 @@ def add_handlers():
         MessageHandler(
             send_user_settings,
             filters=command(BotCommands.UserSetCommand, case_sensitive=True)
-            & CustomFilters.jd_panel_user,
+            & CustomFilters.authorized,
         )
     )
     TgClient.bot.add_handler(

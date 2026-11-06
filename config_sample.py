@@ -44,8 +44,6 @@ RCLONE_SERVE_USER = ""
 RCLONE_SERVE_PASS = ""
 # JDownloader
 JD_EMAIL = ""
-JD_ACCESS_PUBLIC = False
-JD_ACCESS_USERS = ""
 JD_PASS = ""
 # Sabnzbd
 USENET_SERVERS = [

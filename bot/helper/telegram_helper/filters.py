@@ -57,30 +57,3 @@ class CustomFilters:
         )
 
     sudo = create(sudo_user)
-
-    async def jd_panel_user_filter(self, _, update):
-        """Reach /usettings: any authorized user, plus anyone the owner has
-        given JDownloader panel access to.
-
-        The panel is reached from /usettings, which is normally authorized-only.
-        A user granted JD_ACCESS but not AUTH would otherwise hold a permission
-        they cannot exercise. This opens exactly that one menu - not the bot.
-        """
-        if await CustomFilters().authorized_user(_, update):
-            return True
-        user = update.from_user or update.sender_chat
-        uid = user.id
-        if uid == Config.OWNER_ID:
-            return True
-        if Config.JD_ACCESS_PUBLIC:
-            return True
-        for chunk in str(Config.JD_ACCESS_USERS or "").replace(" ", "").split(","):
-            if chunk:
-                try:
-                    if int(chunk) == uid:
-                        return True
-                except ValueError:
-                    pass
-        return bool(user_data.get(uid, {}).get("JD_ACCESS", False))
-
-    jd_panel_user = create(jd_panel_user_filter)

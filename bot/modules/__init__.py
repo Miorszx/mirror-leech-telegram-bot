@@ -1,14 +1,6 @@
 from .bot_settings import send_bot_settings, edit_bot_settings
 from .cancel_task import cancel, cancel_updates, cancel_all_buttons, cancel_all_update
-from .chat_permission import (
-    authorize,
-    unauthorize,
-    add_sudo,
-    remove_sudo,
-    grant_jd,
-    revoke_jd,
-    list_jd,
-)
+from .chat_permission import authorize, unauthorize, add_sudo, remove_sudo
 from .clone import clone_node
 from .exec import aioexecute, execute, clear
 from .file_selector import select, confirm_selection
@@ -53,9 +45,6 @@ __all__ = [
     "authorize",
     "unauthorize",
     "add_sudo",
-    "grant_jd",
-    "revoke_jd",
-    "list_jd",
     "remove_sudo",
     "clone_node",
     "aioexecute",

@@ -30,9 +30,6 @@ class BotCommands:
     UnAuthorizeCommand = f"unauth{i}"
     AddSudoCommand = f"addsudo{i}"
     RmSudoCommand = f"rmsudo{i}"
-    JdAccessCommand = f"jdaccess{i}"
-    GrantJdCommand = f"grantjd{i}"
-    RevokeJdCommand = f"revokejd{i}"
     PingCommand = f"ping{i}"
     RestartCommand = f"restart{i}"
     StatsCommand = f"stats{i}"
@@ -43,7 +40,7 @@ class BotCommands:
     ExecCommand = f"exec{i}"
     ClearLocalsCommand = f"clearlocals{i}"
     BotSetCommand = [f"bsetting{i}", f"bs{i}"]
-    UserSetCommand = [f"usetting{i}", f"usettings{i}", f"us{i}"]
+    UserSetCommand = [f"usetting{i}", f"us{i}"]
     SelectCommand = f"sel{i}"
     RssCommand = f"rss{i}"
     NzbSearchCommand = f"nzbsearch{i}"

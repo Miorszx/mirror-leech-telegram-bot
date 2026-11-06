@@ -1,5 +1,4 @@
 from aiofiles.os import remove, path as aiopath, makedirs
-from aiohttp import ClientSession, ClientTimeout
 from asyncio import sleep
 from functools import partial
 from html import escape
@@ -16,10 +15,8 @@ from .. import (
     auth_chats,
     sudo_users,
     included_extensions,
-    LOGGER,
 )
 from ..core.config_manager import Config
-from ..core.jdownloader_booter import jdownloader
 from ..core.telegram_manager import TgClient
 from ..helper.ext_utils.db_handler import database
 from ..helper.ext_utils.media_utils import create_thumb
@@ -50,178 +47,6 @@ leech_options = [
 rclone_options = ["RCLONE_CONFIG", "RCLONE_PATH", "RCLONE_FLAGS"]
 gdrive_options = ["TOKEN_PICKLE", "GDRIVE_ID", "INDEX_URL"]
 uploaders_options = ["BUZZHEAVIER_ACCOUNT_ID", "BUZZHEAVIER_FOLDER_ID"]
-
-
-def _jd_access_ids():
-    """Parse Config.JD_ACCESS_USERS - a comma-separated list of user ids."""
-    raw = Config.JD_ACCESS_USERS or ""
-    ids = set()
-    for chunk in str(raw).replace(" ", "").split(","):
-        if not chunk:
-            continue
-        try:
-            ids.add(int(chunk))
-        except ValueError:
-            pass
-    return ids
-
-
-def has_jd_access(user_id):
-    """True when this user may open the JDownloader panel.
-
-    Three ways in, in order:
-      1. you are the owner
-      2. your id is listed in Config.JD_ACCESS_USERS   <- survives restarts
-      3. the owner ran /grantjd on you                 <- live, needs Mongo
-                                                          to survive restart
-    Set Config.JD_ACCESS_PUBLIC = True to open it to every authorized user.
-
-    Granting is per user on purpose. JD is a process-wide singleton bound to
-    Config.JD_EMAIL, so the panel shows one specific account's state - not
-    something a sudo user should inherit by default.
-    """
-    if user_id == Config.OWNER_ID:
-        return True
-    if Config.JD_ACCESS_PUBLIC:
-        return True
-    if user_id in _jd_access_ids():
-        return True
-    return bool(user_data.get(user_id, {}).get("JD_ACCESS", False))
-
-
-async def _live_pin_text(pin):
-    """Ask AllDebrid whether this PIN is still claimable.
-
-    The JD log only records the PIN once, at mint time. The code dies after
-    ~10 minutes or once claimed, and the log never says so. Read the log
-    alone and the panel shows a dead code as if it were an invitation.
-    """
-    url = f"https://alldebrid.com/pin/?pin={pin}"
-    try:
-        async with ClientSession() as sess:
-            async with sess.get(
-                "https://api.alldebrid.com/v4.1/pin/agent",
-                params={"agent": "pin", "pin": pin},
-                timeout=ClientTimeout(total=8),
-            ) as resp:
-                data = await resp.json(content_type=None)
-    except Exception:
-        return f"<code>{url}</code>\n  <i>status tidak dapat disemak</i>"
-
-    if data.get("status") == "error":
-        code = (data.get("error") or {}).get("code") or "RALAT"
-        if code == "PIN_INVALID":
-            return (
-                f"<code>{url}</code>\n"
-                "  <b>PIN mati</b> - luput atau sudah digunakan. "
-                "Buka akaun JD dan tambah AllDebrid semula untuk kod baru."
-            )
-        return f"<code>{url}</code>\n  <i>status: {escape(code)}</i>"
-
-    return f"<code>{url}</code>\n  <b>PIN hidup</b> - belum ditebus"
-
-
-async def _jd_panel_text(name):
-    """Read-only JDownloader status panel.
-
-    Every value here comes from the live JD instance over 127.0.0.1:3128.
-    Nothing is written back: no account mutation, no boot, no config save.
-    Errors are swallowed into the text so a dead JD renders as a status,
-    not a traceback in the chat.
-    """
-    api_alive = False
-    try:
-        probe = await jdownloader.request_api("/downloadsV2/queryLinks", [{}])
-        api_alive = probe is not None
-    except Exception:
-        api_alive = False
-
-    if jdownloader.is_connected:
-        state = "Bersambung"
-        err = "-"
-    elif api_alive:
-        state = "API hidup"
-        err = "-"
-    else:
-        state = "Mati"
-        err = escape(jdownloader.error or "JD tidak menjawab pada 127.0.0.1:3128")
-
-    folder = "-"
-    grabbing = "-"
-    downloading = "-"
-    accounts = "-"
-    last_pin = "tiada"
-
-    try:
-        info = await jdownloader.request_api("/linkgrabberv2/queryLinks", [{}])
-        grabbing = str(len((info or {}).get("data") or []))
-    except Exception:
-        grabbing = "?"
-
-    try:
-        info = await jdownloader.request_api("/downloadsV2/queryLinks", [{}])
-        downloading = str(len((info or {}).get("data") or []))
-    except Exception:
-        downloading = "?"
-
-    try:
-        folder = escape(
-            await jdownloader.device.config.get(
-                "org.jdownloader.settings.GeneralSettings",
-                None,
-                "DefaultDownloadFolder",
-            )
-        )
-    except Exception:
-        folder = "?"
-
-    try:
-        info = await jdownloader.request_api("/accountsV2/listAccounts", [{}])
-        rows = (info or {}).get("data") or []
-        if rows:
-            accounts = "\n".join(
-                f"  {escape(str(r.get('hostname', '?')))}"
-                f" | {'login' if r.get('infoMap') else 'belum login'}"
-                for r in rows
-            )
-        else:
-            accounts = "  kosong\n  <i>Tiada multihoster terikat. Link yang perlukan AllDebrid akan gagal.</i>"
-    except Exception:
-        accounts = "  ?"
-
-    try:
-        from glob import glob as _glob
-        import os as _os
-        from re import findall as _findall
-
-        log_paths = _glob("/JDownloader/logs/*/Log.L.log.0")
-        for path_ in sorted(log_paths, key=_os.path.getmtime, reverse=True):
-            with open(path_, errors="ignore") as fh:
-                pins = _findall(r"alldebrid\.com/pin/\?pin=(\w+)", fh.read())
-            if pins:
-                last_pin = await _live_pin_text(pins[-1])
-                break
-    except Exception:
-        last_pin = "?"
-
-    return f"""<u>JDownloader Status for {name}</u>
-
-Sambungan: <b>{state}</b>
-Ralat: <code>{err}</code>
-Folder: <code>{folder}</code>
-
-Linkgrabber: <b>{grabbing}</b> item
-Downloads: <b>{downloading}</b> item
-
-Akaun JD:
-{accounts}
-
-PIN AllDebrid terakhir:
-{last_pin}
-
-<i>Panel baca sahaja. Tiada apa ditulis ke JD.</i>"""
-
-
 
 
 async def get_user_settings(from_user, stype="main"):
@@ -465,18 +290,11 @@ Stop Duplicate is <b>{sd_msg}</b>"""
         text = f"""<u>Uploaders Settings for {name}</u>
 Buzzheavier Account ID: {bh_acc}
 Buzzheavier Folder ID: {bh_fol}"""
-    elif stype == "jdownloader":
-        buttons.data_button("Refresh", f"userset {user_id} jdpanel")
-        buttons.data_button("Back", f"userset {user_id} back")
-        buttons.data_button("Close", f"userset {user_id} close")
-        text = await _jd_panel_text(name)
     else:
         buttons.data_button("Leech", f"userset {user_id} leech")
         buttons.data_button("Rclone", f"userset {user_id} rclone")
         buttons.data_button("Gdrive API", f"userset {user_id} gdrive")
         buttons.data_button("Uploaders", f"userset {user_id} uploaders")
-        if has_jd_access(user_id):
-            buttons.data_button("JDownloader", f"userset {user_id} jdpanel")
 
         upload_paths = user_dict.get("UPLOAD_PATHS", {})
         if not upload_paths and "UPLOAD_PATHS" not in user_dict and Config.UPLOAD_PATHS:
@@ -594,15 +412,8 @@ async def update_user_settings(query, stype="main"):
 @new_task
 async def send_user_settings(_, message):
     from_user = message.from_user
-    LOGGER.info(
-        "usetting: reached handler for uid=%s chat=%s type=%s",
-        from_user.id,
-        message.chat.id,
-        message.chat.type,
-    )
     handler_dict[from_user.id] = False
     msg, button = await get_user_settings(from_user)
-    LOGGER.info("usetting: rendering %d chars, %s", len(msg), "buttons" if button else "no buttons")
     await send_message(message, msg, button)
 
 
@@ -988,14 +799,6 @@ async def edit_user_settings(client, query):
     elif data[2] == "back":
         await query.answer()
         await update_user_settings(query)
-    elif data[2] == "jdpanel":
-        if has_jd_access(user_id):
-            await query.answer()
-            await update_user_settings(query, "jdownloader")
-        else:
-            await query.answer(
-                "Panel JDownloader hanya untuk owner.", show_alert=True
-            )
     else:
         await query.answer()
         await delete_message(message.reply_to_message)

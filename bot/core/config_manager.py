@@ -19,8 +19,6 @@ class Config:
     GOFILE_API_KEY = ""
     TLDV_TOKEN = ""
     CMD_SUFFIX = ""
-    JD_ACCESS_PUBLIC = False
-    JD_ACCESS_USERS = ""
     CLONE_DUMP_CHATS = ""
     DATABASE_URL = ""
     DATABASE_NAME = "mltb"
