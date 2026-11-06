@@ -1,4 +1,5 @@
 from aiofiles.os import remove, path as aiopath, makedirs
+from aiohttp import ClientSession, ClientTimeout
 from asyncio import sleep
 from functools import partial
 from html import escape
@@ -88,6 +89,38 @@ def has_jd_access(user_id):
     return bool(user_data.get(user_id, {}).get("JD_ACCESS", False))
 
 
+async def _live_pin_text(pin):
+    """Ask AllDebrid whether this PIN is still claimable.
+
+    The JD log only records the PIN once, at mint time. The code dies after
+    ~10 minutes or once claimed, and the log never says so. Read the log
+    alone and the panel shows a dead code as if it were an invitation.
+    """
+    url = f"https://alldebrid.com/pin/?pin={pin}"
+    try:
+        async with ClientSession() as sess:
+            async with sess.get(
+                "https://api.alldebrid.com/v4.1/pin/agent",
+                params={"agent": "pin", "pin": pin},
+                timeout=ClientTimeout(total=8),
+            ) as resp:
+                data = await resp.json(content_type=None)
+    except Exception:
+        return f"<code>{url}</code>\n  <i>status tidak dapat disemak</i>"
+
+    if data.get("status") == "error":
+        code = (data.get("error") or {}).get("code") or "RALAT"
+        if code == "PIN_INVALID":
+            return (
+                f"<code>{url}</code>\n"
+                "  <b>PIN mati</b> - luput atau sudah digunakan. "
+                "Buka akaun JD dan tambah AllDebrid semula untuk kod baru."
+            )
+        return f"<code>{url}</code>\n  <i>status: {escape(code)}</i>"
+
+    return f"<code>{url}</code>\n  <b>PIN hidup</b> - belum ditebus"
+
+
 async def _jd_panel_text(name):
     """Read-only JDownloader status panel.
 
@@ -108,10 +141,10 @@ async def _jd_panel_text(name):
         err = "-"
     elif api_alive:
         state = "API hidup"
-        err = escape(jdownloader.error or "-")
+        err = "-"
     else:
         state = "Mati"
-        err = escape(jdownloader.error or "-")
+        err = escape(jdownloader.error or "JD tidak menjawab pada 127.0.0.1:3128")
 
     folder = "-"
     grabbing = "-"
@@ -152,7 +185,7 @@ async def _jd_panel_text(name):
                 for r in rows
             )
         else:
-            accounts = "  kosong"
+            accounts = "  kosong\n  <i>Tiada multihoster terikat. Link yang perlukan AllDebrid akan gagal.</i>"
     except Exception:
         accounts = "  ?"
 
@@ -161,12 +194,12 @@ async def _jd_panel_text(name):
         import os as _os
         from re import findall as _findall
 
-        logs = _glob("/JDownloader/logs/*/Log.L.log.0")
-        for path_ in sorted(logs, key=_os.path.getmtime, reverse=True):
+        log_paths = _glob("/JDownloader/logs/*/Log.L.log.0")
+        for path_ in sorted(log_paths, key=_os.path.getmtime, reverse=True):
             with open(path_, errors="ignore") as fh:
                 pins = _findall(r"alldebrid\.com/pin/\?pin=(\w+)", fh.read())
             if pins:
-                last_pin = f"<code>https://alldebrid.com/pin/?pin={pins[-1]}</code>"
+                last_pin = await _live_pin_text(pins[-1])
                 break
     except Exception:
         last_pin = "?"
