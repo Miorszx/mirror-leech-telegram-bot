@@ -50,20 +50,41 @@ gdrive_options = ["TOKEN_PICKLE", "GDRIVE_ID", "INDEX_URL"]
 uploaders_options = ["BUZZHEAVIER_ACCOUNT_ID", "BUZZHEAVIER_FOLDER_ID"]
 
 
-def using_owner_config(user_id):
-    """True only for the bot owner.
+def _jd_access_ids():
+    """Parse Config.JD_ACCESS_USERS - a comma-separated list of user ids."""
+    raw = Config.JD_ACCESS_USERS or ""
+    ids = set()
+    for chunk in str(raw).replace(" ", "").split(","):
+        if not chunk:
+            continue
+        try:
+            ids.add(int(chunk))
+        except ValueError:
+            pass
+    return ids
 
-    /usettings is open to every authorized user (filters.authorized_user in
-    telegram_helper/filters.py accepts OWNER, SUDO, AUTH and auth-chats), so
-    USER_TOKENS is not a gate: it defaults to False, which would have shown
-    this button to every authorized stranger. The JD instance is a
-    process-wide singleton bound to Config.JD_EMAIL, so the panel is owner
-    surface, not user surface. Gate on identity.
 
-    To widen this to sudo admins as well, add:
-        return user_id in sudo_users   # from .. import sudo_users
+def has_jd_access(user_id):
+    """True when this user may open the JDownloader panel.
+
+    Three ways in, in order:
+      1. you are the owner
+      2. your id is listed in Config.JD_ACCESS_USERS   <- survives restarts
+      3. the owner ran /grantjd on you                 <- live, needs Mongo
+                                                          to survive restart
+    Set Config.JD_ACCESS_PUBLIC = True to open it to every authorized user.
+
+    Granting is per user on purpose. JD is a process-wide singleton bound to
+    Config.JD_EMAIL, so the panel shows one specific account's state - not
+    something a sudo user should inherit by default.
     """
-    return user_id == Config.OWNER_ID
+    if user_id == Config.OWNER_ID:
+        return True
+    if Config.JD_ACCESS_PUBLIC:
+        return True
+    if user_id in _jd_access_ids():
+        return True
+    return bool(user_data.get(user_id, {}).get("JD_ACCESS", False))
 
 
 async def _jd_panel_text(name):
@@ -420,7 +441,7 @@ Buzzheavier Folder ID: {bh_fol}"""
         buttons.data_button("Rclone", f"userset {user_id} rclone")
         buttons.data_button("Gdrive API", f"userset {user_id} gdrive")
         buttons.data_button("Uploaders", f"userset {user_id} uploaders")
-        if using_owner_config(user_id):
+        if has_jd_access(user_id):
             buttons.data_button("JDownloader", f"userset {user_id} jdpanel")
 
         upload_paths = user_dict.get("UPLOAD_PATHS", {})
@@ -927,7 +948,7 @@ async def edit_user_settings(client, query):
         await query.answer()
         await update_user_settings(query)
     elif data[2] == "jdpanel":
-        if using_owner_config(user_id):
+        if has_jd_access(user_id):
             await query.answer()
             await update_user_settings(query, "jdownloader")
         else:
