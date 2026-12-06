@@ -144,6 +144,7 @@ class Mirror(TaskListener):
             "-s": False,
             "-b": False,
             "-e": False,
+            "-ei": "",
             "-z": False,
             "-sv": False,
             "-ss": False,
@@ -206,6 +207,7 @@ class Mirror(TaskListener):
         self.link = args["link"]
         self.compress = args["-z"]
         self.extract = args["-e"]
+        self.extract_include = args["-ei"]
         self.join = args["-j"]
         self.thumb = args["-t"]
         self.split_size = args["-sp"]

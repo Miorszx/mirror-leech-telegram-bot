@@ -1,7 +1,7 @@
 from ..telegram_helper.bot_commands import BotCommands
 from ...core.telegram_manager import TgClient
 
-mirror = """<b>Send link along with command line or </b>
+mirror = """<b>Send link along with command line or by replying to link/file</b>
 
 /cmd link
 
@@ -162,6 +162,7 @@ You can simply edit using owner/user config from usetting without adding mt: bef
 extract_zip = """<b>Extract/Zip</b>: -e -z
 
 /cmd link -e password (extract password protected)
+/cmd link -e password -ei mp4,mkv,avi (extract only these file types)
 /cmd link -z password (zip password protected)
 /cmd link -z password -e (extract and zip password protected)
 Note: When both extract and zip added with cmd it will extract first and then zip, so always extract first"""

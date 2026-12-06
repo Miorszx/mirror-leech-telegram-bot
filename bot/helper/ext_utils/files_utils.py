@@ -415,7 +415,7 @@ class SevenZ:
         self._processed_bytes = 0
         self._percentage = "0%"
 
-    async def extract(self, f_path, t_path, pswd):
+    async def extract(self, f_path, t_path, pswd, include=None):
         cmd = [
             "7z",
             "x",
@@ -428,6 +428,9 @@ class SevenZ:
             "-bse1",
             "-bb3",
         ]
+        if include:
+            for _pat in include:
+                cmd.append(f"-ir!{_pat}")
         if not pswd:
             del cmd[2]
         if self._listener.is_cancelled:

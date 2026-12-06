@@ -723,6 +723,14 @@ class TaskConfig:
 
     async def proceed_extract(self, dl_path, gid):
         pswd = self.extract if isinstance(self.extract, str) else ""
+        include = None
+        _raw_inc = getattr(self, "extract_include", "") or ""
+        if _raw_inc.strip():
+            include = []
+            for _ext in _raw_inc.replace(" ", ",").replace("/", ",").split(","):
+                _ext = _ext.strip().lstrip(".").lower()
+                if _ext:
+                    include.append(f"*.{_ext}")
         self.files_to_proceed = []
         if self.is_file and is_archive(dl_path):
             self.files_to_proceed.append(dl_path)
@@ -763,7 +771,7 @@ class TaskConfig:
                     t_path = get_base_name(f_path) if self.is_file else dirpath
                     if not self.is_file:
                         self.subname = file_
-                    code = await sevenz.extract(f_path, t_path, pswd)
+                    code = await sevenz.extract(f_path, t_path, pswd, include)
             if self.is_cancelled:
                 return code
             if code == 0:
