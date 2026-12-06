@@ -770,7 +770,7 @@ class MyJdApi:
             )
             msg += "\n"
             if params_request is not None:
-                msg += "DATA:\n" + params_request
+                msg += "DATA:\n" + str(params_request)
             raise (
                 MYJDApiException.get_exception(
                     response.get("src", "UNKNOWN_SOURCE"),
