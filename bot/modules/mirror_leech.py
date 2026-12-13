@@ -538,6 +538,22 @@ class Mirror(TaskListener):
                 self.is_jd = False
                 self.is_qbit = False
 
+        # JDownloader has no hoster plugin for some sites (e.g. akirabox) and
+        # its vidara plugin can go stale. Resolve those to a direct URL first
+        # so JD only has to fetch a plain file/stream.
+        if (
+            self.is_jd
+            and isinstance(self.link, str)
+            and any(h in self.link for h in ("vidara.to/", "akirabox.to/"))
+        ):
+            try:
+                self.link = await sync_to_async(direct_link_generator, self.link)
+                LOGGER.info(f"JD pre-resolved: {self.link[:100]}")
+            except DirectDownloadLinkException as e:
+                LOGGER.info(f"JD pre-resolve failed: {e}")
+            except Exception as e:
+                LOGGER.info(f"JD pre-resolve error: {e}")
+
         if (
             self.link
             and isinstance(self.link, str)
