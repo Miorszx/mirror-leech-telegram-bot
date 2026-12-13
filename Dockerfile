@@ -49,6 +49,12 @@ RUN mltbenv/bin/python -m patchright install --with-deps chromium \
 
 COPY . .
 
+# yt-dlp reads user plugins from $HOME/.config/yt-dlp/plugins; keep the
+# vidara/akirabox extractors there so they survive every rebuild.
+RUN mkdir -p /root/.config/yt-dlp/plugins/govdplugins/yt_dlp_plugins/extractor \
+    && cp yt_dlp_plugins/extractor/*.py \
+          /root/.config/yt-dlp/plugins/govdplugins/yt_dlp_plugins/extractor/
+
 RUN sed -i 's/\r$//' *.sh
 
 # Expose the virtual display to every process the bot spawns, including the
