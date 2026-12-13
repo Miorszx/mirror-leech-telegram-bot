@@ -61,6 +61,10 @@ def direct_link_generator(link):
         return mediafile(link)
     elif "mediafire.com" in domain:
         return mediafire(link)
+    elif "vidara.to" in domain:
+        return vidara(link)
+    elif "akirabox.to" in domain:
+        return akirabox(link)
     elif "osdn.net" in domain:
         return osdn(link)
     elif "github.com" in domain:
@@ -674,6 +678,88 @@ def mediafire(url, session=None):
         return mediafire(final_url, session)
     session.close()
     return final_link[0]
+
+
+def vidara(url):
+    """vidara.to -> HLS master playlist (yt-dlp plugin turns it into formats)."""
+    m = match(r"^https?://(?:www\.)?vidara\.to/v/([A-Za-z0-9]+)", url)
+    if not m:
+        raise DirectDownloadLinkException("ERROR: Invalid vidara URL")
+    vid = m.group(1)
+    headers = {
+        "User-Agent": user_agent,
+        "Referer": f"https://vidara.to/e/{vid}",
+        "Origin": "https://vidara.to",
+    }
+    payload = {"filecode": vid, "device": "web", "codecs": []}
+    last = None
+    for host in ("https://vidara.to", "https://pioqthn.com"):
+        try:
+            resp = post(f"{host}/api/stream", json=payload, headers=headers, timeout=30)
+            data = resp.json()
+            if data.get("streaming_url"):
+                return data["streaming_url"]
+        except Exception as e:
+            last = e
+    raise DirectDownloadLinkException(f"ERROR: vidara stream failed ({last})")
+
+
+def akirabox(url):
+    """akirabox.to -> signed direct download URL (captcha solved in browser)."""
+    m = match(r"^https?://(?:www\.)?akirabox\.to/([A-Za-z0-9]+)/file", url)
+    if not m:
+        raise DirectDownloadLinkException("ERROR: Invalid akirabox URL")
+    fid = m.group(1)
+    page_url = f"https://akirabox.to/{fid}/file"
+    try:
+        resp = get(f"https://akirabox.to/api/files/{fid}/download",
+                   headers={"User-Agent": user_agent, "Referer": page_url,
+                            "Cookie": f"dl_file_id={fid}"}, timeout=30)
+        data = resp.json()
+        if data.get("url"):
+            return data["url"]
+    except Exception:
+        pass
+    # invisible check blocks plain HTTP -> press Download in a real browser
+    try:
+        from patchright.sync_api import sync_playwright
+    except Exception:
+        raise DirectDownloadLinkException("ERROR: akirabox needs browser (patchright)")
+    result = {}
+    with sync_playwright() as p:
+        b = p.chromium.launch(headless=False, args=[
+            "--no-sandbox", "--disable-blink-features=AutomationControlled"])
+        try:
+            ctx = b.new_context(viewport={"width": 1440, "height": 1000})
+            pg = ctx.new_page()
+
+            def on_resp(r):
+                if "/api/files/" in r.url and "/download" in r.url:
+                    try:
+                        body = r.text()
+                        if '"url"' in body:
+                            result["url"] = loads(body).get("url")
+                    except Exception:
+                        pass
+
+            pg.on("response", on_resp)
+            pg.goto(page_url, wait_until="domcontentloaded", timeout=45000)
+            sleep(8)
+            btn = pg.locator("a.download-button").first
+            if btn.count():
+                try:
+                    btn.click(timeout=6000)
+                except Exception:
+                    pass
+            for _ in range(20):
+                if result.get("url"):
+                    break
+                sleep(1)
+        finally:
+            b.close()
+    if not result.get("url"):
+        raise DirectDownloadLinkException("ERROR: akirabox could not get download url")
+    return result["url"]
 
 
 def osdn(url):
