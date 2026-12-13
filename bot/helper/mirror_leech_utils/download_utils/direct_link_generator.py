@@ -717,7 +717,7 @@ def akirabox(url):
                             "Cookie": f"dl_file_id={fid}"}, timeout=30)
         data = resp.json()
         if data.get("url"):
-            return data["url"]
+            return data["url"], [f"user-agent: {user_agent}", "referer: https://akirabox.to/"]
     except Exception:
         pass
     # invisible check blocks plain HTTP -> press Download in a real browser

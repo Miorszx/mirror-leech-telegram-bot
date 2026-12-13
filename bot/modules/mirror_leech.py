@@ -48,6 +48,9 @@ from ..helper.mirror_leech_utils.download_utils.direct_downloader import (
 from ..helper.mirror_leech_utils.download_utils.tldv_downloader import (
     add_tldv_download,
 )
+from ..helper.mirror_leech_utils.download_utils.hls_download import (
+    add_hls_download,
+)
 from ..helper.mirror_leech_utils.download_utils.direct_link_generator import (
     direct_link_generator,
 )
@@ -547,7 +550,12 @@ class Mirror(TaskListener):
             and any(h in self.link for h in ("vidara.to/", "akirabox.to/"))
         ):
             try:
-                self.link = await sync_to_async(direct_link_generator, self.link)
+                _r = await sync_to_async(direct_link_generator, self.link)
+                if isinstance(_r, tuple):
+                    self.link, _hdrs = _r
+                    headers.extend(_hdrs)
+                else:
+                    self.link = _r
                 LOGGER.info(f"JD pre-resolved: {self.link[:100]}")
             except DirectDownloadLinkException as e:
                 LOGGER.info(f"JD pre-resolve failed: {e}")
@@ -651,6 +659,8 @@ class Mirror(TaskListener):
             await add_gd_download(self, path)
         elif is_tldv_link(self.link):
             await add_tldv_download(self, path, headers)
+        elif isinstance(self.link, str) and ".m3u8" in self.link:
+            await add_hls_download(self, path, headers)
         else:
             ussr = args["-au"]
             pssw = args["-ap"]
