@@ -51,6 +51,9 @@ from ..helper.mirror_leech_utils.download_utils.tldv_downloader import (
 from ..helper.mirror_leech_utils.download_utils.hls_download import (
     add_hls_download,
 )
+from ..helper.mirror_leech_utils.download_utils.vidara_download import (
+    add_vidara_download,
+)
 from ..helper.mirror_leech_utils.download_utils.direct_link_generator import (
     direct_link_generator,
 )
@@ -659,6 +662,8 @@ class Mirror(TaskListener):
             await add_gd_download(self, path)
         elif is_tldv_link(self.link):
             await add_tldv_download(self, path, headers)
+        elif isinstance(self.link, str) and "vidara.to/" in self.link:
+            await add_vidara_download(self, path)
         elif isinstance(self.link, str) and ".m3u8" in self.link:
             await add_hls_download(self, path, headers)
         else:
