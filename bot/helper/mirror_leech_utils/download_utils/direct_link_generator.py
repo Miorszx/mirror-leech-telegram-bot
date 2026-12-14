@@ -704,6 +704,22 @@ def vidara(url):
     raise DirectDownloadLinkException(f"ERROR: vidara stream failed ({last})")
 
 
+def _aki_final(url):
+    """Follow the 302 to the CDN URL ourselves: aria2 gets 403 when it
+    follows the akirabox.com/download redirect, but the final
+    download.akirabox.com URL downloads fine."""
+    try:
+        r = get(url, headers={"User-Agent": user_agent,
+                              "Referer": "https://akirabox.to/"},
+                allow_redirects=False, timeout=20)
+        loc = r.headers.get("location")
+        if loc:
+            return loc
+    except Exception:
+        pass
+    return url
+
+
 def akirabox(url):
     """akirabox.to -> signed direct download URL (captcha solved in browser)."""
     m = match(r"^https?://(?:www\.)?akirabox\.to/([A-Za-z0-9]+)/file", url)
@@ -717,7 +733,7 @@ def akirabox(url):
                             "Cookie": f"dl_file_id={fid}"}, timeout=30)
         data = resp.json()
         if data.get("url"):
-            return data["url"], [f"user-agent: {user_agent}", "referer: https://akirabox.to/", f"cookie: dl_file_id={fid}"]
+            return _aki_final(data["url"]), [f"user-agent: {user_agent}", "referer: https://akirabox.to/", f"cookie: dl_file_id={fid}"]
     except Exception:
         pass
     # invisible check blocks plain HTTP -> press Download in a real browser
@@ -759,7 +775,7 @@ def akirabox(url):
             b.close()
     if not result.get("url"):
         raise DirectDownloadLinkException("ERROR: akirabox could not get download url")
-    return result["url"], [f"user-agent: {user_agent}", "referer: https://akirabox.to/", f"cookie: dl_file_id={fid}"]
+    return _aki_final(result["url"]), [f"user-agent: {user_agent}", "referer: https://akirabox.to/", f"cookie: dl_file_id={fid}"]
 
 
 def osdn(url):
