@@ -680,6 +680,9 @@ def mediafire(url, session=None):
     return final_link[0]
 
 
+_VIDARA_SESSIONS: dict = {}
+
+
 def vidara(url):
     """vidara.to -> HLS master playlist (yt-dlp plugin turns it into formats)."""
     m = match(r"^https?://(?:www\.)?vidara\.to/v/([A-Za-z0-9]+)", url)
@@ -699,8 +702,13 @@ def vidara(url):
     for attempt in range(3):
         for host in ("https://vidara.to", "https://pioqthn.com"):
             try:
-                sess = Session()
-                sess.headers.update({"User-Agent": user_agent})
+                # Reuse a warmed session per host so the anti-bot cookies
+                # persist across resolves instead of re-earning them each time.
+                sess = _VIDARA_SESSIONS.get(host)
+                if sess is None:
+                    sess = Session()
+                    sess.headers.update({"User-Agent": user_agent})
+                    _VIDARA_SESSIONS[host] = sess
                 sess.get(f"{host}/e/{vid}", headers=headers, timeout=30)
                 resp = sess.post(f"{host}/api/stream", json=payload,
                                  headers={**headers, "Referer": f"{host}/e/{vid}",
