@@ -693,14 +693,19 @@ def vidara(url):
     }
     payload = {"filecode": vid, "device": "web", "codecs": []}
     last = None
-    for host in ("https://vidara.to", "https://pioqthn.com"):
-        try:
-            resp = post(f"{host}/api/stream", json=payload, headers=headers, timeout=30)
-            data = resp.json()
-            if data.get("streaming_url"):
-                return data["streaming_url"]
-        except Exception as e:
-            last = e
+    # The stream API rate-limits bursts (returns JSON without streaming_url).
+    # Retry a few times with backoff before giving up.
+    for attempt in range(4):
+        for host in ("https://vidara.to", "https://pioqthn.com"):
+            try:
+                resp = post(f"{host}/api/stream", json=payload, headers=headers, timeout=30)
+                data = resp.json()
+                if data.get("streaming_url"):
+                    return data["streaming_url"]
+                last = f"{host} no streaming_url"
+            except Exception as e:
+                last = e
+        sleep(4 * (attempt + 1))
     raise DirectDownloadLinkException(f"ERROR: vidara stream failed ({last})")
 
 
