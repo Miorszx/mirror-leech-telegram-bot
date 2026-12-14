@@ -693,12 +693,18 @@ def vidara(url):
     }
     payload = {"filecode": vid, "device": "web", "codecs": []}
     last = None
-    # The stream API rate-limits bursts (returns JSON without streaming_url).
-    # Retry a few times with backoff before giving up.
-    for attempt in range(4):
+    # The stream API rate-limits requests that arrive without the embed
+    # page's anti-bot cookies (__ddg*, vs_*). Open the embed page first to
+    # pick them up, then POST from the same session.
+    for attempt in range(3):
         for host in ("https://vidara.to", "https://pioqthn.com"):
             try:
-                resp = post(f"{host}/api/stream", json=payload, headers=headers, timeout=30)
+                sess = Session()
+                sess.headers.update({"User-Agent": user_agent})
+                sess.get(f"{host}/e/{vid}", headers=headers, timeout=30)
+                resp = sess.post(f"{host}/api/stream", json=payload,
+                                 headers={**headers, "Referer": f"{host}/e/{vid}",
+                                          "Origin": host}, timeout=30)
                 data = resp.json()
                 if data.get("streaming_url"):
                     return data["streaming_url"]
