@@ -717,7 +717,7 @@ def akirabox(url):
                             "Cookie": f"dl_file_id={fid}"}, timeout=30)
         data = resp.json()
         if data.get("url"):
-            return data["url"], [f"user-agent: {user_agent}", "referer: https://akirabox.to/"]
+            return data["url"], [f"user-agent: {user_agent}", "referer: https://akirabox.to/", f"cookie: dl_file_id={fid}"]
     except Exception:
         pass
     # invisible check blocks plain HTTP -> press Download in a real browser
@@ -759,7 +759,7 @@ def akirabox(url):
             b.close()
     if not result.get("url"):
         raise DirectDownloadLinkException("ERROR: akirabox could not get download url")
-    return result["url"]
+    return result["url"], [f"user-agent: {user_agent}", "referer: https://akirabox.to/", f"cookie: dl_file_id={fid}"]
 
 
 def osdn(url):
