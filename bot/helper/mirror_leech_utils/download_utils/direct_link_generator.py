@@ -65,6 +65,8 @@ def direct_link_generator(link):
         return vidara(link)
     elif "akirabox.to" in domain:
         return akirabox(link)
+    elif "monotirou.com" in domain:
+        return monotirou(link)
     elif "osdn.net" in domain:
         return osdn(link)
     elif "github.com" in domain:
@@ -795,6 +797,24 @@ def akirabox(url):
     if not result.get("url"):
         raise DirectDownloadLinkException("ERROR: akirabox could not get download url")
     return _aki_final(result["url"]), [f"user-agent: {user_agent}", "referer: https://akirabox.to/", f"cookie: dl_file_id={fid}"]
+
+
+def monotirou(url):
+    """monotirou.com -> direct mp4 on cdn.monotirou.com.
+
+    The /video/<id> page embeds the mp4 URL in its HTML.
+    """
+    m = match(r"^https?://(?:www\.)?monotirou\.com/video/([A-Za-z0-9_-]+)", url)
+    if not m:
+        raise DirectDownloadLinkException("ERROR: Invalid monotirou URL")
+    try:
+        resp = get(url, headers={"User-Agent": user_agent}, timeout=30)
+        found = findall(r'https?://cdn\.monotirou\.com/videos/[^"\'\\ ]+\.mp4', resp.text)
+        if found:
+            return found[0]
+    except Exception as e:
+        raise DirectDownloadLinkException(f"ERROR: monotirou {e}")
+    raise DirectDownloadLinkException("ERROR: monotirou no mp4 found")
 
 
 def osdn(url):
