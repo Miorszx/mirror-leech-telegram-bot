@@ -619,10 +619,46 @@ class Mirror(TaskListener):
                     return
 
             if isinstance(self.link, str):
-                content_type = await get_content_type(self.link)
-                if content_type is None or re_match(
+                _terabox_cdn = any(h in self.link for h in (
+                    ".1024terabox.com/", ".terabox.com/file/",
+                    ".1024tera.com/", ".teraboxapp.com/",
+                    "dm-d.terabox.com/", "kul-ddata.1024terabox.com/",
+                    "data.1024terabox.com/", "data.1024tera.com/"))
+                # TeraBox CDN dlinks return 403 without the account cookie and a
+                # dubox User-Agent, so get_content_type() sees 403 and skips the
+                # resolver. Attach the required headers up-front instead.
+                if _terabox_cdn:
+                    headers.extend([
+                        "user-agent: dubox;P2SP;2.2.91.249;dubox;4.2.0.1;I2404;android-android;16;JSbridge1.0.10;jointbridge;1.1.39;",
+                        "referer: https://www.terabox.com/",
+                    ])
+                    try:
+                        _tb_cookie = []
+                        if ospath.isfile("cookies.txt"):
+                            with open("cookies.txt") as _cf:
+                                for _line in _cf:
+                                    _raw = _line.strip()
+                                    if not _raw:
+                                        continue
+                                    if _raw.startswith("#HttpOnly_"):
+                                        _raw = _raw[len("#HttpOnly_"):]
+                                    elif _raw.startswith("#"):
+                                        continue
+                                    _cols = _raw.split("\t")
+                                    if len(_cols) >= 7 and "terabox" in _cols[0] or (len(_cols) >= 6 and "terabox" in _cols[0]):
+                                        _tb_cookie.append(f"{_cols[-2]}={_cols[-1]}")
+                        if _tb_cookie:
+                            headers.append("cookie: " + "; ".join(_tb_cookie))
+                            LOGGER.info(f"TeraBox cookie attached ({len(_tb_cookie)} cookies)")
+                    except Exception as _e:
+                        LOGGER.info(f"TeraBox cookie read error: {_e}")
+                    LOGGER.info(f"TeraBox CDN link: {self.link[:90]}")
+                    content_type = None
+                else:
+                    content_type = await get_content_type(self.link)
+                if not _terabox_cdn and (content_type is None or re_match(
                     r"text/html|text/plain", content_type
-                ):
+                )):
                     try:
                         self.link = await sync_to_async(
                             direct_link_generator, self.link
